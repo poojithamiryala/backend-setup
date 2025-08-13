@@ -1,0 +1,18 @@
+module.exports = {
+  env: {
+    node: true,
+    es2022: true,
+  },
+  extends: [
+    'eslint:recommended',
+  ],
+  parserOptions: {
+    ecmaVersion: 2022,
+    sourceType: 'module',
+  },
+  rules: {
+    'prefer-const': 'error',
+    'no-var': 'error',
+    'no-console': 'off', // Allow console.log for development
+  },
+}; 
