@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { Controller } from '../decorators/controller.decorator';
 import { Get, Post, Put, Delete } from '../decorators/route.decorator';
+import RedisUtils from '../utils/redis.utils';
 
 @Controller('/api/v1')
 export class ApiController {
@@ -12,10 +13,14 @@ export class ApiController {
     res.json({
       name: 'Backend Component API',
       version: '1.0.0',
-      description: 'A Node.js TypeScript backend with decorators',
+      description: 'A Node.js TypeScript backend with decorators and Redis caching',
+      redis: {
+        status: RedisUtils.getConnectionStatus() ? 'connected' : 'disconnected'
+      },
       endpoints: [
         { path: '/', method: 'GET', description: 'API information' },
-        { path: '/users', method: 'GET', description: 'Get all users' },
+        { path: '/status', method: 'GET', description: 'Redis and system status' },
+        { path: '/users', method: 'GET', description: 'Get all users (cached)' },
         { path: '/users/:id', method: 'GET', description: 'Get user by ID' },
         { path: '/users', method: 'POST', description: 'Create new user' },
         { path: '/users/:id', method: 'PUT', description: 'Update user' },
@@ -25,21 +30,69 @@ export class ApiController {
   }
 
   /**
-   * Get all users (mock data)
+   * Get Redis and system status
    */
-  @Get('/users')
-  public getUsers(_req: Request, res: Response): void {
-    const users = [
-      { id: 1, name: 'John Doe', email: 'john@example.com' },
-      { id: 2, name: 'Jane Smith', email: 'jane@example.com' },
-      { id: 3, name: 'Bob Johnson', email: 'bob@example.com' }
-    ];
-    
+  @Get('/status')
+  public getStatus(_req: Request, res: Response): void {
     res.json({
       success: true,
-      data: users,
-      count: users.length
+      timestamp: new Date().toISOString(),
+      redis: {
+        connected: RedisUtils.getConnectionStatus(),
+        status: RedisUtils.getConnectionStatus() ? 'healthy' : 'disconnected'
+      },
+      system: {
+        uptime: process.uptime(),
+        memory: process.memoryUsage(),
+        environment: process.env['NODE_ENV'] || 'development'
+      }
     });
+  }
+
+  /**
+   * Get all users (mock data with Redis caching)
+   */
+  @Get('/users')
+  public async getUsers(_req: Request, res: Response): Promise<void> {
+    try {
+      // Check if data exists in Redis cache
+      const cachedUsers = await RedisUtils.get('users:all');
+      
+      if (cachedUsers) {
+        console.log('📦 Serving users from Redis cache');
+        res.json({
+          success: true,
+          data: JSON.parse(cachedUsers),
+          count: JSON.parse(cachedUsers).length,
+          source: 'cache'
+        });
+        return;
+      }
+
+      // If not in cache, get from "database" and cache it
+      const users = [
+        { id: 1, name: 'John Doe', email: 'john@example.com' },
+        { id: 2, name: 'Jane Smith', email: 'jane@example.com' },
+        { id: 3, name: 'Bob Johnson', email: 'bob@example.com' }
+      ];
+
+      // Cache the users for 5 minutes (300 seconds)
+      await RedisUtils.setWithTTL('users:all', JSON.stringify(users), 300);
+      console.log('💾 Cached users in Redis for 5 minutes');
+      
+      res.json({
+        success: true,
+        data: users,
+        count: users.length,
+        source: 'database'
+      });
+    } catch (error) {
+      console.error('Error getting users:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to retrieve users'
+      });
+    }
   }
 
   /**
