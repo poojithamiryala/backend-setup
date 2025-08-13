@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import express from 'express';
 import routes from './routes';
+import logger from './utils/logger';
 
 const app = express();
 const PORT = process.env['PORT'] || 3000;
@@ -35,7 +36,7 @@ app.use('*', (req, res) => {
 
 // Error handler
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('Error:', err);
+  logger.error('Unhandled error:', { error: err.message, stack: err.stack });
   res.status(500).json({ 
     error: 'Internal server error',
     message: process.env['NODE_ENV'] === 'development' ? err.message : 'Something went wrong'
@@ -44,9 +45,19 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 
 // Start server
 app.listen(PORT, () => {
-  console.log(`🚀 Server is running on port ${PORT}`);
-  console.log(`📱 Health check: http://localhost:${PORT}/health`);
-  console.log(`🌐 API v1: http://localhost:${PORT}/api/v1`);
+  logger.info('🚀 Server started successfully', { 
+    port: PORT, 
+    environment: process.env['NODE_ENV'] || 'development',
+    timestamp: new Date().toISOString()
+  });
+  
+  logger.info('📱 Health check endpoint', { 
+    url: `http://localhost:${PORT}/health` 
+  });
+  
+  logger.info('🌐 API endpoints available', { 
+    baseUrl: `http://localhost:${PORT}` 
+  });
 });
 
 export default app; 
